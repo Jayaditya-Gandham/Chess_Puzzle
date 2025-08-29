@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Custom Chess Puzzle Board</title>
+  <style>
+    table.chess-board { border-spacing: 0; border-collapse: collapse; margin: 20px auto; }
+    .chess-board td, .chess-board th { width: 48px; height: 48px; text-align: center; font-size: 2em; cursor: pointer; }
+    .chess-board .light { background: #f0d9b5; }
+    .chess-board .dark { background: #b58863; }
+    .selected { outline: 3px solid #00aaff; }
+    #status { text-align: center; font-size: 1.2em; margin-top: 10px; }
+    #celebration {
+      display: none;
+      text-align: center;
+      font-size: 2em;
+      margin-top: 20px;
+      color: #ff9800;
+      animation: pop 0.5s;
+    }
+    @keyframes pop {
+      0% { transform: scale(0.5);}
+      70% { transform: scale(1.2);}
+      100% { transform: scale(1);}
+    }
+    .confetti {
+      font-size: 2em;
+      position: absolute;
+      pointer-events: none;
+      animation: confetti-fall 1.5s linear forwards;
+    }
+    @keyframes confetti-fall {
+      0% { opacity: 1; }
+      100% { top: 90vh; opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <table class="chess-board" id="board"></table>
+  <div id="status"></div>
+  <div id="celebration">
+    🎉 <span style="color:#4caf50;">Congratulations!</span> 🎉<br>
+    <span style="font-size:1.5em;">You solved the puzzle!</span>
+  </div>
+  <script>
+    // 1. Define the initial board as an 8x8 array (row, col)
+const piecesArray = [
+  ['','','','','','','','♚'],  // 8th rank – Black main pieces
+  ['','','','','','♕','♝','♟'],  // 7th rank – Black pawns
+  ['','','','','','','♟',''],          // 6th rank – empty
+  ['','','','♛','','','',''],          // 5th rank – empty
+  ['','','','','♖','♖','',''],          // 4th rank – empty
+  ['','♞','♜','','','','♙',''],          // 3rd rank – empty
+  ['','','','','','♙','♔','♙'],  // 2nd rank – White pawns
+  ['','','','♜','','','',''],  // 1st rank – White main pieces
+];
+
+ // Player moves: White delivering mate
+const solutionArray = [
+  [1, 5, 3, 3], // f7-d5
+  [4, 4, 0, 4], // e4-e8
+  [4, 5, 1, 5], // f4-f7
+  [0, 4, 0, 5]  // e8-f8
+];
+
+// Opponent (Black) responses after each White move
+const responseArray = [
+  [7, 3, 3, 3], // d1-d5
+  [1, 6, 0, 5], // g7-f8
+  [3, 3, 3, 5]  // d5-f5
+];
+
+    // --- Logic below ---
+
+    let moveIndex = 0;
+    let board = JSON.parse(JSON.stringify(piecesArray));
+    let selected = null;
+
+    function renderBoard() {
+      const table = document.getElementById('board');
+      table.innerHTML = '';
+      let header = '<tr><th></th>';
+      for (let c = 0; c < 8; c++) header += `<th>${String.fromCharCode(97+c)}</th>`;
+      header += '</tr>';
+      table.innerHTML += header;
+      for (let r = 0; r < 8; r++) {
+        let row = `<tr><th>${8-r}</th>`;
+        for (let c = 0; c < 8; c++) {
+          const isLight = (r+c)%2===0;
+          let classes = isLight ? 'light' : 'dark';
+          if (selected && selected[0]===r && selected[1]===c) classes += ' selected';
+          row += `<td class="${classes}" data-row="${r}" data-col="${c}">${board[r][c]}</td>`;
+        }
+        row += '</tr>';
+        table.innerHTML += row;
+      }
+    }
+
+    function setStatus(msg) {
+      document.getElementById('status').textContent = msg;
+    }
+
+    function isWhitePiece(piece) {
+      return ['♔','♕','♖','♗','♘','♙'].includes(piece);
+    }
+
+    function arraysEqual(a, b) {
+      return a.length === b.length && a.every((v, i) => v === b[i]);
+    }
+
+    function showCelebration() {
+      document.getElementById('celebration').style.display = 'block';
+      // Confetti effect
+      for (let i = 0; i < 30; i++) {
+        const conf = document.createElement('div');
+        conf.className = 'confetti';
+        conf.textContent = ['🎉','✨','🎊','🟡','🔵','🟣','🔴','🟢'][Math.floor(Math.random()*8)];
+        conf.style.left = Math.random() * 95 + 'vw';
+        conf.style.top = '-5vh';
+        conf.style.animationDelay = (Math.random()*0.7)+'s';
+        document.body.appendChild(conf);
+        setTimeout(() => conf.remove(), 1800);
+      }
+    }
+
+    function handleCellClick(e) {
+      const cell = e.target;
+      if (!cell.hasAttribute('data-row')) return;
+      const r = parseInt(cell.getAttribute('data-row'));
+      const c = parseInt(cell.getAttribute('data-col'));
+      const piece = board[r][c];
+
+      if (!selected) {
+        if (isWhitePiece(piece)) {
+          selected = [r,c];
+          renderBoard();
+        }
+      } else {
+        if (selected[0]===r && selected[1]===c) {
+          selected = null;
+          renderBoard();
+          return;
+        }
+        // Check if move matches the next in solutionArray
+        const expectedMove = solutionArray[moveIndex];
+        if (arraysEqual([selected[0],selected[1],r,c], expectedMove)) {
+          board[r][c] = board[selected[0]][selected[1]];
+          board[selected[0]][selected[1]] = '';
+          selected = null;
+          renderBoard();
+          moveIndex++;
+          if (moveIndex > responseArray.length) {
+            setStatus("Congratulations! Puzzle complete.");
+            showCelebration();
+            return;
+          }
+          // Opponent's response
+          setStatus("Correct! Opponent moves...");
+          setTimeout(() => {
+            if (moveIndex <= responseArray.length) {
+              const resp = responseArray[moveIndex-1];
+              if (resp) {
+                board[resp[2]][resp[3]] = board[resp[0]][resp[1]];
+                board[resp[0]][resp[1]] = '';
+                renderBoard();
+                setStatus("Your move.");
+              }
+            }
+          }, 700);
+        } else {
+          setStatus("Incorrect move. Try again.");
+          selected = null;
+          renderBoard();
+        }
+      }
+    }
+
+    document.getElementById('board').addEventListener('click', handleCellClick);
+
+    renderBoard();
+    setStatus("Your move! Follow the solution sequence.");
+  </script>
+</body>
+</html>
